@@ -31,7 +31,9 @@ async function createDb(): Promise<Db> {
     const client = postgres(url, { prepare: false });
     return drizzlePostgres(client, { schema }) as unknown as Db;
   }
-  if (process.env.VERCEL) throw new Error("Set DATABASE_URL: Vercel's disk does not keep the local database");
+  if (process.env.VERCEL || process.env.RAILWAY_ENVIRONMENT) {
+    throw new Error("Set DATABASE_URL (add a Postgres database to the project)");
+  }
   return createLocalDb(path.join(process.cwd(), ".data", "pglite"));
 }
 

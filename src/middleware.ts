@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 /**
  * Temporary single-owner protection: HTTP Basic auth with APP_PASSWORD.
- * Webhook routes (/api/inbound/*) are excluded; they verify their own signatures.
+ * Webhook routes (/api/inbound/*) verify their own signatures; /api/health is public.
  * In production the app refuses to serve pages without APP_PASSWORD set.
  */
 export function middleware(req: NextRequest) {
@@ -35,5 +35,5 @@ function timingSafeEqual(a: string, b: string): boolean {
 }
 
 export const config = {
-  matcher: ["/((?!api/inbound|_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!api/inbound|api/health|_next/static|_next/image|favicon.ico).*)"],
 };

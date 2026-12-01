@@ -12,7 +12,7 @@ export interface Storage {
 }
 
 export class LocalStorage implements Storage {
-  constructor(private root = path.join(process.cwd(), ".data", "files")) {}
+  constructor(private root = path.join(process.env.DATA_DIR || path.join(process.cwd(), ".data"), "files")) {}
 
   async put(data: Buffer, opts: { fileName: string; userId: string }): Promise<string> {
     const ext = path.extname(opts.fileName).toLowerCase().replace(/[^.a-z0-9]/g, "");
@@ -72,8 +72,10 @@ export function getStorage(): Storage {
     const url = process.env.SUPABASE_URL;
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (url && key) storage = new SupabaseStorage(url, key);
-    else if (process.env.NODE_ENV === "production" && process.env.VERCEL) {
+    else if (process.env.VERCEL) {
       throw new Error("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY: Vercel's disk does not keep files");
+    } else if (process.env.RAILWAY_ENVIRONMENT && !process.env.DATA_DIR) {
+      throw new Error("Attach a Railway volume and set DATA_DIR to its mount path, or set the SUPABASE_* variables");
     } else storage = new LocalStorage();
   }
   return storage;

@@ -40,14 +40,31 @@ Set `DATABASE_URL` to a Supabase Postgres URL to use the real database (run `npm
 1. **Database and files**: create a Supabase project, put its Postgres URL in `DATABASE_URL` and run
    `npm run db:migrate`; create a private bucket `receipts` and set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
 2. **Claude**: set `ANTHROPIC_API_KEY`.
-3. **Hosting**: deploy to Vercel, set the variables from `.env.example`, including `APP_PASSWORD` and `PUBLIC_BASE_URL`.
+3. **Hosting**: deploy to Railway (see below) or Vercel, and set the variables from `.env.example`, including
+   `APP_PASSWORD` and `PUBLIC_BASE_URL`.
 4. **Email**: in Postmark, add an inbound domain (e.g. `receipts.yourdomain.com`, MX record to Postmark) and set its
    webhook to `https://inbound:<INBOUND_WEBHOOK_SECRET>@<your app>/api/inbound/email`.
 5. **Text**: buy a US Twilio number with MMS, set its "A message comes in" webhook to `<your app>/api/inbound/sms` (POST),
    and fill the `TWILIO_*` and `OWNER_PHONE` variables. US texting needs A2P 10DLC registration.
 
 Receipt files go to a private Supabase Storage bucket named `receipts` when `SUPABASE_URL` and
-`SUPABASE_SERVICE_ROLE_KEY` are set, and to `.data/files` locally otherwise.
+`SUPABASE_SERVICE_ROLE_KEY` are set, and to `$DATA_DIR/files` (default `.data/files`) otherwise.
+
+## Deploying on Railway
+
+`railway.json` sets everything about the service: `npm run build`, database migrations before each deploy
+(`node scripts/migrate.mjs`), `npm start`, and a health check on `/api/health`.
+
+1. New Project > Deploy from GitHub repo > pick this repository.
+2. Add a Postgres database to the project. On the app service, add the variable
+   `DATABASE_URL=${{Postgres.DATABASE_URL}}`.
+3. Receipt files: either attach a volume to the app service (mount path `/data`) and set `DATA_DIR=/data`,
+   or set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to use Supabase Storage. Without one of these
+   the app refuses to start, because the container disk is wiped on each deploy.
+4. Settings > Networking > Generate Domain, then set `PUBLIC_BASE_URL` to that `https://...up.railway.app` URL.
+5. Set the remaining variables from `.env.example`.
+6. Point Postmark at `https://inbound:<INBOUND_WEBHOOK_SECRET>@<domain>/api/inbound/email` and Twilio at
+   `https://<domain>/api/inbound/sms` (POST).
 
 ## Configuration
 

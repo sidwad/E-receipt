@@ -12,6 +12,8 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, them
 
 const NAV = [
   { href: "/", label: "Overview" },
+  { href: "/capture", label: "Snap" },
+  { href: "/review", label: "Review" },
   { href: "/expenses", label: "Expenses" },
   { href: "/reports", label: "Reports" },
   { href: "/companies", label: "Companies" },

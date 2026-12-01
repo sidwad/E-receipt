@@ -207,7 +207,7 @@ export async function reportPdf(report: AnnualReport): Promise<Uint8Array> {
     w.text(cat, { size: 11, bold: true, gap: 4 });
     for (const e of items) {
       w.row(
-        [e.date, e.merchant, e.note ?? "", e.receiptId ? "receipt" : "no receipt", formatCents(e.amountCents)],
+        [e.date, e.merchant, e.note ?? "", e.receiptFileKey ? "receipt" : "no receipt", formatCents(e.amountCents)],
         cols,
         { right: [false, false, false, false, true], widths: [60, 180, 140, 70] },
       );

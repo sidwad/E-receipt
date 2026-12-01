@@ -3,7 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
-import { receipts, type EntityType, type TaxForm } from "@/db/schema";
+import { and, eq } from "drizzle-orm";
+import { expenses, receipts, type EntityType, type TaxForm } from "@/db/schema";
+import { getExtractor } from "@/lib/extract";
+import { ingestReceipt, resolveReceipt } from "@/lib/pipeline";
+import { learnRule } from "@/lib/rules";
 import { createCompany } from "@/lib/companies";
 import { createExpense, deleteExpense, updateExpense } from "@/lib/expenses";
 import { parseDollars } from "@/lib/money";
@@ -110,4 +114,71 @@ export async function deleteExpenseAction(id: string, returnTo: string): Promise
   await deleteExpense(await getDb(), user.id, id);
   revalidatePath("/", "layout");
   redirect(returnTo.startsWith("/") ? returnTo : "/expenses");
+}
+
+// ---- Receipt capture and review ----
+
+export async function captureAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const user = await currentUser();
+  const db = await getDb();
+  const files = form.getAll("receipt").filter((f): f is File => f instanceof File && f.size > 0);
+  if (files.length === 0) return { error: "Take or choose a photo first" };
+  const messages: string[] = [];
+  for (const file of files) {
+    if (file.size > MAX_UPLOAD) {
+      messages.push(`${file.name}: larger than 15 MB`);
+      continue;
+    }
+    const r = await ingestReceipt(
+      { db, storage: getStorage(), extractor: getExtractor() },
+      {
+        userId: user.id,
+        source: "photo",
+        companyId: str(form, "companyId") || null,
+        file: { data: Buffer.from(await file.arrayBuffer()), mimeType: file.type || "application/octet-stream", fileName: file.name },
+      },
+    );
+    messages.push(r.message);
+  }
+  revalidatePath("/", "layout");
+  return { ok: messages.join("\n") };
+}
+
+export async function resolveReviewAction(receiptId: string, _: ActionState, form: FormData): Promise<ActionState> {
+  const user = await currentUser();
+  const db = await getDb();
+  const amountCents = parseDollars(str(form, "amount"));
+  if (amountCents == null) return { error: "Enter the amount like 84.12" };
+  const values = {
+    companyId: str(form, "companyId"),
+    date: str(form, "date"),
+    merchant: str(form, "merchant"),
+    amountCents,
+    categoryId: str(form, "categoryId") || null,
+  };
+  try {
+    const receipt = await db.query.receipts.findFirst({
+      where: and(eq(receipts.id, receiptId), eq(receipts.userId, user.id)),
+    });
+    if (!receipt) return { error: "Receipt not found" };
+    const existing = await db.query.expenses.findFirst({
+      where: and(eq(expenses.receiptId, receiptId), eq(expenses.userId, user.id)),
+    });
+    if (existing) await updateExpense(db, user.id, existing.id, values, { remember: true });
+    else {
+      const e = await createExpense(db, user.id, { ...values, receiptId });
+      await learnRule(db, user.id, e.merchant, { companyId: e.companyId, categoryId: e.categoryId });
+    }
+    await resolveReceipt(db, user.id, receiptId, "ready");
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  revalidatePath("/", "layout");
+  return { ok: "Filed" };
+}
+
+export async function dismissReviewAction(receiptId: string): Promise<void> {
+  const user = await currentUser();
+  await resolveReceipt(await getDb(), user.id, receiptId, "duplicate");
+  revalidatePath("/", "layout");
 }

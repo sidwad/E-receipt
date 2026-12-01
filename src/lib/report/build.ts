@@ -87,7 +87,7 @@ export async function buildAnnualReport(
     totalCents: sum(enriched.map((e) => e.amountCents)),
     deductibleCents: sum(enriched.map((e) => e.deductibleCents)),
     expenseCount: enriched.length,
-    receiptCount: new Set(enriched.filter((e) => e.receiptId).map((e) => e.receiptId)).size,
+    receiptCount: new Set(enriched.filter((e) => e.receiptFileKey).map((e) => e.receiptFileKey)).size,
     byTaxLine: [...lines.values()].sort((a, b) => b.deductibleCents - a.deductibleCents),
     byCategoryMonth: [...cats.entries()]
       .map(([category, months]) => ({ category, months, totalCents: sum(months) }))
@@ -95,7 +95,7 @@ export async function buildAnnualReport(
     topMerchants: [...merchants.values()].sort((a, b) => b.amountCents - a.amountCents).slice(0, 10),
     missingReceipts: enriched.filter(
       (e) =>
-        !e.receiptId &&
+        !e.receiptFileKey &&
         e.isDeductible &&
         (e.amountCents >= RECEIPT_REQUIRED_CENTS || e.taxKind === "travel"),
     ),

@@ -1,7 +1,7 @@
 {
   "name": "Expenses",
   "short_name": "Expenses",
-  "start_url": "/expenses",
+  "start_url": "/capture",
   "display": "standalone",
   "background_color": "#f8fafc",
   "theme_color": "#1f2937"

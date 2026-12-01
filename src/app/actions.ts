@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/client";
 import { and, eq } from "drizzle-orm";
 import { expenses, receipts, type EntityType, type TaxForm } from "@/db/schema";
+import { runAssistant } from "@/lib/assistant";
 import { getExtractor } from "@/lib/extract";
 import { ingestReceipt, resolveReceipt } from "@/lib/pipeline";
 import { learnRule } from "@/lib/rules";
@@ -181,4 +182,18 @@ export async function dismissReviewAction(receiptId: string): Promise<void> {
   const user = await currentUser();
   await resolveReceipt(await getDb(), user.id, receiptId, "duplicate");
   revalidatePath("/", "layout");
+}
+
+// ---- Chat assistant ----
+
+export async function chatAction(message: string): Promise<{ reply: string }> {
+  const text = message.trim().slice(0, 2000);
+  if (!text) return { reply: "" };
+  if (!process.env.ANTHROPIC_API_KEY) {
+    return { reply: "The assistant needs an Anthropic API key (ANTHROPIC_API_KEY) before it can answer." };
+  }
+  const user = await currentUser();
+  const { text: reply } = await runAssistant(await getDb(), user.id, text, "app");
+  revalidatePath("/", "layout");
+  return { reply };
 }

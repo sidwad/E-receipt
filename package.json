@@ -15,6 +15,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",
     "@electric-sql/pglite": "^0.3.16",
+    "@supabase/supabase-js": "^2.120.0",
     "drizzle-orm": "^0.44.7",
     "jszip": "^3.10.2",
     "next": "15.5.29",

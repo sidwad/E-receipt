@@ -38,8 +38,43 @@ export class LocalStorage implements Storage {
   }
 }
 
+/** Private Supabase Storage bucket; files are only ever read server-side. */
+export class SupabaseStorage implements Storage {
+  constructor(
+    private url: string,
+    private serviceKey: string,
+    private bucket = process.env.SUPABASE_BUCKET || "receipts",
+  ) {}
+
+  private async client() {
+    const { createClient } = await import("@supabase/supabase-js");
+    return createClient(this.url, this.serviceKey, { auth: { persistSession: false } });
+  }
+
+  async put(data: Buffer, opts: { fileName: string; userId: string }): Promise<string> {
+    const ext = path.extname(opts.fileName).toLowerCase().replace(/[^.a-z0-9]/g, "");
+    const key = `${opts.userId}/${randomUUID()}${ext}`;
+    const { error } = await (await this.client()).storage.from(this.bucket).upload(key, data, { upsert: false });
+    if (error) throw new Error(`Upload failed: ${error.message}`);
+    return key;
+  }
+
+  async get(key: string): Promise<Buffer | null> {
+    const { data, error } = await (await this.client()).storage.from(this.bucket).download(key);
+    if (error || !data) return null;
+    return Buffer.from(await data.arrayBuffer());
+  }
+}
+
 let storage: Storage | undefined;
 export function getStorage(): Storage {
-  storage ??= new LocalStorage();
+  if (!storage) {
+    const url = process.env.SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (url && key) storage = new SupabaseStorage(url, key);
+    else if (process.env.NODE_ENV === "production" && process.env.VERCEL) {
+      throw new Error("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY: Vercel's disk does not keep files");
+    } else storage = new LocalStorage();
+  }
   return storage;
 }

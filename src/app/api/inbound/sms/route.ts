@@ -1,17 +1,23 @@
+import { after } from "next/server";
 import { getDb } from "@/db/client";
+import { runAssistant } from "@/lib/assistant";
 import { getExtractor } from "@/lib/extract";
 import { userForPhone } from "@/lib/inbound/senders";
-import { fetchTwilioMedia, isValidTwilioRequest, mediaFromParams, twiml } from "@/lib/inbound/twilio";
+import { fetchTwilioMedia, isValidTwilioRequest, mediaFromParams, sendSms, twiml } from "@/lib/inbound/twilio";
 import { ingestReceipt, parseCompanyTag } from "@/lib/pipeline";
 import { getStorage } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 function xml(body: string, status = 200) {
   return new Response(body, { status, headers: { "Content-Type": "text/xml" } });
 }
 
+/**
+ * Twilio expects an answer within 15 seconds, and reading a receipt or running
+ * the assistant can take longer, so we answer at once and text the result back.
+ */
 export async function POST(req: Request) {
   const token = process.env.TWILIO_AUTH_TOKEN;
   const base = process.env.PUBLIC_BASE_URL;
@@ -23,21 +29,36 @@ export async function POST(req: Request) {
     if (typeof v === "string") params[k] = v;
   });
   // Twilio signs the public URL it called, which differs from req.url behind a proxy.
-  const url = new URL(new URL(req.url).pathname + new URL(req.url).search, base).toString();
+  const incoming = new URL(req.url);
+  const url = new URL(incoming.pathname + incoming.search, base).toString();
   if (!isValidTwilioRequest(token, url, params, req.headers.get("x-twilio-signature"))) {
     return new Response("Invalid signature", { status: 403 });
   }
 
   const db = await getDb();
-  const userId = await userForPhone(db, params.From ?? "");
+  const from = params.From ?? "";
+  const userId = await userForPhone(db, from);
   if (!userId) return xml(twiml(null)); // unknown sender: say nothing
 
+  after(async () => {
+    try {
+      const reply = await handleText(userId, params);
+      await sendSms(from, reply);
+    } catch (e) {
+      console.error("sms handling failed", e);
+    }
+  });
+  return xml(twiml(null));
+}
+
+async function handleText(userId: string, params: Record<string, string>): Promise<string> {
+  const db = await getDb();
   const { code, rest } = parseCompanyTag(params.Body ?? "");
   const deps = { db, storage: getStorage(), extractor: getExtractor() };
   const media = mediaFromParams(params);
-  const replies: string[] = [];
 
   if (media.length) {
+    const replies: string[] = [];
     for (const [i, m] of media.entries()) {
       try {
         const data = await fetchTwilioMedia(m.url);
@@ -54,12 +75,15 @@ export async function POST(req: Request) {
         replies.push("I couldn't download one of the pictures. Please try sending it again.");
       }
     }
-  } else if (rest) {
-    // A text with no picture, e.g. "lunch with client 42.50 #acme": a manual expense with no receipt.
-    const r = await ingestReceipt(deps, { userId, source: "sms", companyCode: code, text: rest });
-    replies.push(r.message);
-  } else {
-    replies.push("Send a photo of a receipt, and add #code to pick the company.");
+    return replies.join("\n");
   }
-  return xml(twiml(replies.join("\n")));
+  const body = (params.Body ?? "").trim();
+  if (!body) return "Send a photo of a receipt, and add #code to pick the company.";
+  if (process.env.ANTHROPIC_API_KEY) {
+    // Questions, edits and quick expenses ("lunch 42.50 #acme") all go to the assistant.
+    return (await runAssistant(db, userId, body, "sms")).text;
+  }
+  // Without the assistant, a plain text becomes a review item.
+  const r = await ingestReceipt(deps, { userId, source: "sms", companyCode: code, text: rest });
+  return r.message;
 }

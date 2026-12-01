@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { after } from "next/server";
 import { getDb } from "@/db/client";
 import { findCompanyByAlias } from "@/lib/companies";
 import { getExtractor } from "@/lib/extract";
@@ -29,23 +30,33 @@ export async function POST(req: Request) {
   const db = await getDb();
   const deps = { db, storage: getStorage(), extractor: getExtractor() };
 
-  const results = [];
-  for (const alias of email.aliases) {
+  // Reading receipts can take longer than the webhook waits, so answer now and process after.
+  after(async () => {
+    for (const alias of email.aliases) {
+      try {
+        await processAlias(alias);
+      } catch (e) {
+        console.error("email receipt failed", e);
+      }
+    }
+  });
+  return Response.json({ accepted: email.aliases.length });
+
+  async function processAlias(alias: string) {
     const company = await findCompanyByAlias(db, alias);
     // Unknown alias or a sender who isn't the owner: accept and drop, so the
     // sender learns nothing and Postmark doesn't retry.
-    if (!company || !(await isAllowedEmail(db, company.userId, email.from))) continue;
+    if (!company || !(await isAllowedEmail(db, company.userId, email.from))) return;
     const base = { userId: company.userId, source: "email" as const, companyId: company.id };
     if (email.attachments.length) {
       for (const a of email.attachments) {
-        results.push(await ingestReceipt(deps, { ...base, file: a }));
+        await ingestReceipt(deps, { ...base, file: a });
       }
     } else if (email.bodyText) {
       // HTML-only receipts (Amazon, Uber...): keep the text as the evidence.
       const text = `Subject: ${email.subject}\n\n${email.bodyText}`;
       const file = { data: Buffer.from(text, "utf8"), mimeType: "text/plain", fileName: "email-receipt.txt" };
-      results.push(await ingestReceipt(deps, { ...base, file }));
+      await ingestReceipt(deps, { ...base, file });
     }
   }
-  return Response.json({ received: results.length });
 }

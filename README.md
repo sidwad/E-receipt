@@ -14,7 +14,15 @@ Design: https://claude.ai/artifact/PiQn5TyXXyfps5n6QkgmNy
   category by month, top merchants, every expense), CSV, and a zip with receipts in folders by category.
   Also an all-companies zip.
 
-Coming next: receipt reading (OCR + LLM), email and SMS intake, the review queue, and the chat assistant.
+- Receipts in three ways, all through one pipeline (`src/lib/pipeline.ts`):
+  - **Snap** page: take a photo in the browser (add the site to your phone's home screen).
+  - **Email**: forward to the company's private address (Postmark inbound webhook at `/api/inbound/email`).
+  - **Text**: send a photo to the Twilio number, with `#code` to pick the company (`/api/inbound/sms`).
+- Claude reads each receipt (merchant, date, total, tax, category), the app picks the company from the
+  address, the `#code`, a learned merchant rule or your default, and catches duplicates within 3 days.
+  Anything unclear lands in the **Review** queue.
+- **Assistant** in the app and by text: answers questions about spending, adds expenses, proposes edits and
+  applies them only after you confirm in a later message, undoes the last change, and links reports.
 
 ## Run locally
 
@@ -26,6 +34,20 @@ npm test               # unit tests (in-memory database)
 
 With no `DATABASE_URL`, the app uses PGlite, an in-process Postgres stored in `.data/`.
 Set `DATABASE_URL` to a Supabase Postgres URL to use the real database (run `npm run db:migrate` first).
+
+## Setting up the live services
+
+1. **Database and files**: create a Supabase project, put its Postgres URL in `DATABASE_URL` and run
+   `npm run db:migrate`; create a private bucket `receipts` and set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+2. **Claude**: set `ANTHROPIC_API_KEY`.
+3. **Hosting**: deploy to Vercel, set the variables from `.env.example`, including `APP_PASSWORD` and `PUBLIC_BASE_URL`.
+4. **Email**: in Postmark, add an inbound domain (e.g. `receipts.yourdomain.com`, MX record to Postmark) and set its
+   webhook to `https://inbound:<INBOUND_WEBHOOK_SECRET>@<your app>/api/inbound/email`.
+5. **Text**: buy a US Twilio number with MMS, set its "A message comes in" webhook to `<your app>/api/inbound/sms` (POST),
+   and fill the `TWILIO_*` and `OWNER_PHONE` variables. US texting needs A2P 10DLC registration.
+
+Receipt files go to a private Supabase Storage bucket named `receipts` when `SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` are set, and to `.data/files` locally otherwise.
 
 ## Configuration
 

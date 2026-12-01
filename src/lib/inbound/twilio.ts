@@ -59,3 +59,20 @@ export async function fetchTwilioMedia(url: string): Promise<Buffer> {
   if (buf.length > 15 * 1024 * 1024) throw new Error("Media too large");
   return buf;
 }
+
+/** Send a text through Twilio's REST API (used for replies that take longer than the webhook allows). */
+export async function sendSms(to: string, body: string): Promise<void> {
+  const sid = process.env.TWILIO_ACCOUNT_SID;
+  const token = process.env.TWILIO_AUTH_TOKEN;
+  const from = process.env.TWILIO_PHONE_NUMBER;
+  if (!sid || !token || !from) throw new Error("Twilio is not configured");
+  const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Messages.json`, {
+    method: "POST",
+    headers: {
+      Authorization: `Basic ${Buffer.from(`${sid}:${token}`).toString("base64")}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({ To: to, From: from, Body: body.slice(0, 1500) }),
+  });
+  if (!res.ok) throw new Error(`Twilio send failed: ${res.status} ${await res.text()}`);
+}

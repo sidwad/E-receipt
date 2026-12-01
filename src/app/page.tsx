@@ -1,103 +1,87 @@
-import Image from "next/image";
+import Link from "next/link";
+import { getDb } from "@/db/client";
+import { listCompanies } from "@/lib/companies";
+import { formatCents } from "@/lib/money";
+import { buildAnnualReport } from "@/lib/report/build";
+import { currentUser } from "@/lib/session";
+import { CompanyYearPicker, resolvePicker } from "./_components/picker";
 
-export default function Home() {
+export const dynamic = "force-dynamic";
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export default async function Overview({ searchParams }: { searchParams: Promise<{ company?: string; year?: string }> }) {
+  const user = await currentUser();
+  const db = await getDb();
+  const companies = await listCompanies(db, user.id);
+  if (companies.length === 0) {
+    return (
+      <div className="card">
+        <h1 className="text-lg font-semibold">Welcome</h1>
+        <p className="mt-2 text-sm text-slate-600">Start by adding your companies. Each one gets its own forwarding address and annual report.</p>
+        <Link href="/companies" className="btn mt-4">Add a company</Link>
+      </div>
+    );
+  }
+  const { company, year } = resolvePicker(companies, await searchParams, user.defaultCompanyId);
+  const r = await buildAnnualReport(db, user.id, company.id, year);
+  const monthly = Array.from({ length: 12 }, (_, i) => r.byCategoryMonth.reduce((a, c) => a + c.months[i], 0));
+  const peak = Math.max(1, ...monthly);
+
   return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+    <div className="space-y-6">
+      <CompanyYearPicker companies={companies} companyId={company.id} year={year} />
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Stat label="Spent" value={formatCents(r.totalCents)} />
+        <Stat label="Deductible" value={formatCents(r.deductibleCents)} />
+        <Stat label="Expenses" value={String(r.expenseCount)} />
+        <Stat label="Missing receipts" value={String(r.missingReceipts.length)} warn={r.missingReceipts.length > 0} />
+      </div>
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+      <section className="card">
+        <h2 className="mb-3 text-sm font-semibold">By month</h2>
+        <div className="flex h-32 items-end gap-1">
+          {monthly.map((v, i) => (
+            <div key={i} className="flex h-full flex-1 flex-col items-center gap-1">
+              <div className="flex w-full flex-1 items-end">
+                <div className="w-full rounded-t bg-slate-700" style={{ height: `${(v / peak) * 100}%` }} title={formatCents(v)} />
+              </div>
+              <span className="text-[10px] text-slate-500">{MONTHS[(company.fiscalYearStartMonth - 1 + i) % 12]}</span>
+            </div>
+          ))}
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+      </section>
+
+      <section className="card">
+        <h2 className="mb-3 text-sm font-semibold">By tax line</h2>
+        {r.byTaxLine.length === 0 ? (
+          <p className="text-sm text-slate-500">No expenses yet for {year}.</p>
+        ) : (
+          <table className="w-full text-sm">
+            <tbody>
+              {r.byTaxLine.map((t) => (
+                <tr key={t.line} className="border-t border-slate-100">
+                  <td className="py-1.5">{t.line}</td>
+                  <td className="py-1.5 text-right tabular-nums">{formatCents(t.deductibleCents)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      <div className="flex gap-2">
+        <Link className="btn" href={`/expenses?company=${company.id}&year=${year}`}>Add or review expenses</Link>
+        <Link className="btn-quiet" href={`/reports?year=${year}`}>Reports</Link>
+      </div>
+    </div>
+  );
+}
+
+function Stat({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
+  return (
+    <div className="card">
+      <div className="text-xs text-slate-500">{label}</div>
+      <div className={`mt-1 text-xl font-semibold tabular-nums ${warn ? "text-amber-700" : ""}`}>{value}</div>
     </div>
   );
 }

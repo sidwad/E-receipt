@@ -7,9 +7,9 @@ Design: https://claude.ai/artifact/PiQn5TyXXyfps5n6QkgmNy
 
 - Companies, each with an entity type, its tax return (Schedule C, 1065, 1120-S, 1120),
   a private forwarding address and a short code for WhatsApp.
-- Expenses with receipt photo or PDF upload, categories, notes, and a deductible flag.
+- Expenses with receipt photo or PDF upload, categories and notes.
 - Editing an expense can remember the merchant, so it is filed to the same company and category next time.
-- Overview per company and year: totals, deductible amount, missing receipts, spend by month and by tax line.
+- Overview per company and year: total spent, missing receipts, spend by month and by category. Deductible amounts and tax lines are in the downloaded reports.
 - Annual report per company: PDF (tax summary by form line, missing receipts, meals at 50%,
   category by month, top merchants, every expense), CSV, and a zip with receipts in folders by category.
   Also an all-companies zip.

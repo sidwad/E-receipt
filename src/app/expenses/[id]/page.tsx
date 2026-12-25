@@ -34,7 +34,6 @@ export default async function EditExpense({ params }: { params: Promise<{ id: st
           amount: centsToDecimal(e.amountCents),
           categoryId: e.categoryId ?? "",
           note: e.note ?? "",
-          isDeductible: e.isDeductible,
         }}
       />
       {e.receiptId && (

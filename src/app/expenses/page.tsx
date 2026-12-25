@@ -35,7 +35,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
         action={createExpenseAction}
         companies={companies}
         categories={categories}
-        initial={{ companyId: company.id, date: new Date().toISOString().slice(0, 10), merchant: "", amount: "", categoryId: "", note: "", isDeductible: true }}
+        initial={{ companyId: company.id, date: new Date().toISOString().slice(0, 10), merchant: "", amount: "", categoryId: "", note: "" }}
       />
       <CompanyYearPicker companies={companies} companyId={company.id} year={year} />
       <div className="card overflow-x-auto p-0">

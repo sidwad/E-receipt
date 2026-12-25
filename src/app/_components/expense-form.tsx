@@ -15,7 +15,6 @@ export interface ExpenseFormValues {
   amount: string;
   categoryId: string;
   note: string;
-  isDeductible: boolean;
 }
 
 export function ExpenseForm({
@@ -78,9 +77,6 @@ export function ExpenseForm({
       </div>
       {editing && (
         <div className="col-span-2 flex flex-col gap-2 text-sm sm:col-span-6">
-          <label className="flex items-center gap-2">
-            <input type="checkbox" name="isDeductible" defaultChecked={initial.isDeductible} /> Deductible business expense
-          </label>
           <label className="flex items-center gap-2">
             <input type="checkbox" name="remember" defaultChecked /> Always file this merchant under this company and category
           </label>

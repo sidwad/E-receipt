@@ -53,8 +53,9 @@ Receipt files go to a private Supabase Storage bucket named `receipts` when `SUP
 
 ## Deploying on Railway
 
-`railway.json` sets everything about the service: `npm run build`, database migrations before each deploy
-(`node scripts/migrate.mjs`), `npm start`, and a health check on `/api/health`.
+`railway.json` sets everything about the service: `npm run build`, `npm start`, and a health check on `/api/health`.
+`npm start` applies database migrations first (`node scripts/migrate.mjs`) and stops if it can't. The deploy log
+then says which database they went to.
 
 1. New Project > Deploy from GitHub repo > pick this repository.
 2. Add a Postgres database to the project. On the app service, add the variable

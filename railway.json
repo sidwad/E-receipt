@@ -4,7 +4,6 @@
     "buildCommand": "npm run build"
   },
   "deploy": {
-    "preDeployCommand": "node scripts/migrate.mjs",
     "startCommand": "npm start",
     "healthcheckPath": "/api/health",
     "healthcheckTimeout": 60,

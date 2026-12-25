@@ -54,7 +54,7 @@ it("runs a tool loop and stores the conversation", async () => {
   await createExpense(db, user.id, { companyId: acme.id, date: "2026-03-14", merchant: "Shell", amountCents: 5210 });
 
   const client = new Anthropic({ apiKey: "test", baseURL, maxRetries: 0 });
-  const reply = await runAssistant(db, user.id, "How much did Acme spend?", "sms", { client, today: "2026-12-01" });
+  const reply = await runAssistant(db, user.id, "How much did Acme spend?", { client, today: "2026-12-01" });
 
   expect(reply.text).toBe("Acme spent $52.10 in 2026.");
   expect(requests).toHaveLength(2);
@@ -62,7 +62,6 @@ it("runs a tool loop and stores the conversation", async () => {
   expect(first.model).toBe("claude-opus-5-5");
   expect(first.fallbacks).toBe("default");
   expect(first.tools.map((t) => t.name)).toContain("confirm_change");
-  expect(first.system).toContain("text message");
   // The tool ran against the database and its result went back to the model.
   const second = JSON.stringify(requests[1]);
   expect(second).toContain("Acme 2026: spent $52.10");

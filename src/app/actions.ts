@@ -193,7 +193,7 @@ export async function chatAction(message: string): Promise<{ reply: string }> {
     return { reply: "The assistant needs an Anthropic API key (ANTHROPIC_API_KEY) before it can answer." };
   }
   const user = await currentUser();
-  const { text: reply } = await runAssistant(await getDb(), user.id, text, "app");
+  const { text: reply } = await runAssistant(await getDb(), user.id, text);
   revalidatePath("/", "layout");
   return { reply };
 }

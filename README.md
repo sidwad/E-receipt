@@ -18,11 +18,14 @@ Design: https://claude.ai/artifact/PiQn5TyXXyfps5n6QkgmNy
   - **Snap** page: take a photo in the browser (add the site to your phone's home screen).
   - **Email**: forward to the company's private address (Postmark inbound webhook at `/api/inbound/email`).
   - **Text**: send a photo to the Twilio number, with `#code` to pick the company (`/api/inbound/sms`).
+    Texts only take in receipt pictures; they can't ask about or change expenses.
 - Claude reads each receipt (merchant, date, total, tax, category), the app picks the company from the
   address, the `#code`, a learned merchant rule or your default, and catches duplicates within 3 days.
   Anything unclear lands in the **Review** queue.
-- **Assistant** in the app and by text: answers questions about spending, adds expenses, proposes edits and
+- **Assistant** in the app: answers questions about spending, adds expenses, proposes edits and
   applies them only after you confirm in a later message, undoes the last change, and links reports.
+
+- **Two-step sign-in**: a password plus a code from an authenticator app (see [Sign-in](#sign-in)).
 
 ## Run locally
 
@@ -41,7 +44,7 @@ Set `DATABASE_URL` to a Supabase Postgres URL to use the real database (run `npm
    `npm run db:migrate`; create a private bucket `receipts` and set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
 2. **Claude**: set `ANTHROPIC_API_KEY`.
 3. **Hosting**: deploy to Railway (see below) or Vercel, and set the variables from `.env.example`, including
-   `APP_PASSWORD` and `PUBLIC_BASE_URL`.
+   `APP_PASSWORD`, `AUTH_SECRET` and `PUBLIC_BASE_URL`.
 4. **Email**: in Postmark, add an inbound domain (e.g. `receipts.yourdomain.com`, MX record to Postmark) and set its
    webhook to `https://inbound:<INBOUND_WEBHOOK_SECRET>@<your app>/api/inbound/email`.
 5. **Text**: buy a US Twilio number with MMS, set its "A message comes in" webhook to `<your app>/api/inbound/sms` (POST),
@@ -62,19 +65,36 @@ Receipt files go to a private Supabase Storage bucket named `receipts` when `SUP
    or set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to use Supabase Storage. Without one of these
    the app refuses to start, because the container disk is wiped on each deploy.
 4. Settings > Networking > Generate Domain, then set `PUBLIC_BASE_URL` to that `https://...up.railway.app` URL.
-5. Set the remaining variables from `.env.example`.
+5. Set the remaining variables from `.env.example`. For `AUTH_SECRET`, use a long random value
+   (`openssl rand -hex 32`).
 6. Point Postmark at `https://inbound:<INBOUND_WEBHOOK_SECRET>@<domain>/api/inbound/email` and Twilio at
    `https://<domain>/api/inbound/sms` (POST).
 
 ## Configuration
 
-See `.env.example`. In production `APP_PASSWORD` must be set; the site is behind HTTP Basic auth
-until proper sign-in is added.
+See `.env.example`. In production `APP_PASSWORD` and `AUTH_SECRET` must be set, or the app serves no pages.
+
+## Sign-in
+
+Sign in with `APP_PASSWORD`, then a 6-digit code from an authenticator app. The first sign-in shows a QR code to
+set the app up and ten one-time recovery codes, so do it as soon as the app is deployed: until then the password
+alone is enough to enroll a phone.
+
+- A sign-in lasts 30 days on each device. Changing `APP_PASSWORD` signs every device out.
+- The **Security** page moves MFA to a new phone, makes new recovery codes, and signs devices out.
+- Ten wrong passwords from one address, or five wrong codes, block further tries for 15 minutes.
+- Lost both the phone and the recovery codes, or changed `AUTH_SECRET`? Run `npm run mfa:reset` where
+  `DATABASE_URL` and `OWNER_EMAIL` are set (on Railway, in a `railway ssh` shell on the app service), then sign in again.
+- The email and text webhooks don't use this sign-in. They check Postmark's secret and Twilio's signature, and
+  only accept your own email address and phone number. They can only send receipts in: neither can
+  read or change your expenses.
+- Locally, leaving `APP_PASSWORD` unset turns sign-in off.
 
 ## Layout
 
-- `src/db/schema.ts`: tables (users, companies, categories, receipts, expenses, merchant rules, chat messages)
+- `src/db/schema.ts`: tables (users, sessions, companies, categories, receipts, expenses, merchant rules, chat messages)
 - `src/lib/tax-forms.ts`: entity types, tax forms and category-to-form-line mapping
+- `src/lib/auth/`: two-step sign-in (codes, sessions, recovery codes, attempt limits)
 - `src/lib/report/`: report data, PDF, CSV and zip bundles
 - `src/app/`: pages and API routes
 

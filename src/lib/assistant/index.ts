@@ -6,11 +6,9 @@ import { chatMessages } from "@/db/schema";
 import { listCompanies } from "../companies";
 import { AssistantActions, recentHistory } from "./tools";
 
-export type Channel = "app" | "sms";
-
 const MODEL = process.env.ASSISTANT_MODEL || "claude-opus-5-5";
 
-function systemPrompt(today: string, channel: Channel, companies: string): string {
+function systemPrompt(today: string, companies: string): string {
   return `You are the assistant inside a small-business owner's expense tracker. You answer questions about their expenses and keep their records tidy for US taxes, across several companies.
 
 Today is ${today}. The owner's companies:
@@ -23,7 +21,7 @@ How to work:
 - If the owner says undo, call undo_last.
 - You organize records; you do not give tax advice. For questions like "can I deduct this", say what the app records and suggest checking with their accountant.
 - Stay on the owner's expenses and the app; politely decline unrelated requests.
-${channel === "sms" ? "- You are replying by text message: plain text only, no markdown, at most 3 short sentences." : "- Keep answers short and plain. Use a short list only for several items."}`;
+- Keep answers short and plain. Use a short list only for several items.`;
 }
 
 export interface AssistantReply {
@@ -35,7 +33,6 @@ export async function runAssistant(
   db: Db,
   userId: string,
   message: string,
-  channel: Channel,
   opts: { client?: Anthropic; baseUrl?: string; today?: string } = {},
 ): Promise<AssistantReply> {
   const client = opts.client ?? new Anthropic();
@@ -43,7 +40,7 @@ export async function runAssistant(
   const history = await recentHistory(db, userId);
   const [userRow] = await db
     .insert(chatMessages)
-    .values({ userId, channel, role: "user", content: message.slice(0, 4000) })
+    .values({ userId, channel: "app", role: "user", content: message.slice(0, 4000) })
     .returning();
 
   const actions = new AssistantActions(db, userId, userRow.createdAt, opts.baseUrl ?? process.env.PUBLIC_BASE_URL ?? "");
@@ -157,7 +154,7 @@ export async function runAssistant(
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       output_config: { effort: "low" },
-      system: systemPrompt(today, channel, companies),
+      system: systemPrompt(today, companies),
       tools,
       messages,
     });
@@ -173,6 +170,6 @@ export async function runAssistant(
     console.error("assistant failed", e);
     text = "Sorry, something went wrong on my side. Please try again in a minute.";
   }
-  await db.insert(chatMessages).values({ userId, channel, role: "assistant", content: text });
+  await db.insert(chatMessages).values({ userId, channel: "app", role: "assistant", content: text });
   return { text };
 }

@@ -14,7 +14,7 @@ export default async function ChatPage() {
     orderBy: desc(chatMessages.createdAt),
     limit: 30,
   });
-  const history = rows.reverse().map((r) => ({ role: r.role as "user" | "assistant", text: r.content, sms: r.channel === "sms" }));
+  const history = rows.reverse().map((r) => ({ role: r.role as "user" | "assistant", text: r.content }));
   return (
     <div className="space-y-4">
       <h1 className="text-lg font-semibold">Assistant</h1>

@@ -18,10 +18,11 @@ Design: https://claude.ai/artifact/PiQn5TyXXyfps5n6QkgmNy
   - **Snap** page: take a photo in the browser (add the site to your phone's home screen).
   - **Email**: forward to the company's private address (Postmark inbound webhook at `/api/inbound/email`).
   - **Text**: send a photo to the Twilio number, with `#code` to pick the company (`/api/inbound/sms`).
+    Texts only take in receipt pictures; they can't ask about or change expenses.
 - Claude reads each receipt (merchant, date, total, tax, category), the app picks the company from the
   address, the `#code`, a learned merchant rule or your default, and catches duplicates within 3 days.
   Anything unclear lands in the **Review** queue.
-- **Assistant** in the app and by text: answers questions about spending, adds expenses, proposes edits and
+- **Assistant** in the app: answers questions about spending, adds expenses, proposes edits and
   applies them only after you confirm in a later message, undoes the last change, and links reports.
 
 - **Two-step sign-in**: a password plus a code from an authenticator app (see [Sign-in](#sign-in)).
@@ -85,8 +86,8 @@ alone is enough to enroll a phone.
 - Lost both the phone and the recovery codes, or changed `AUTH_SECRET`? Run `npm run mfa:reset` where
   `DATABASE_URL` and `OWNER_EMAIL` are set (on Railway, in a `railway ssh` shell on the app service), then sign in again.
 - The email and text webhooks don't use this sign-in. They check Postmark's secret and Twilio's signature, and
-  only accept your own email address and phone number. The text assistant can answer questions about your
-  expenses, so anyone who can text from your number can ask it.
+  only accept your own email address and phone number. They can only send receipts in: neither can
+  read or change your expenses.
 - Locally, leaving `APP_PASSWORD` unset turns sign-in off.
 
 ## Layout

@@ -15,7 +15,8 @@ const NAV = [
 ];
 
 export function Nav() {
-  if (usePathname().startsWith("/login")) return null;
+  const path = usePathname();
+  if (path.startsWith("/login") || path === "/privacy") return null;
   return (
     <header className="border-b border-slate-200 bg-white">
       <nav className="mx-auto flex max-w-4xl flex-wrap items-center gap-1 px-4 py-3 text-sm">

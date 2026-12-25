@@ -4,7 +4,7 @@ import { SESSION_COOKIE } from "./lib/session-cookie";
 /**
  * Sends visitors without a session cookie to the sign-in page. The cookie itself
  * is checked by currentUser() in src/lib/session.ts, which has database access.
- * Webhook routes (/api/inbound/*) verify their own signatures; /api/health is public.
+ * Webhook routes (/api/inbound/*) verify their own signatures; /api/health and /privacy are public.
  * In production the app refuses to serve pages until sign-in is configured.
  */
 export function middleware(req: NextRequest) {
@@ -23,5 +23,5 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!api/inbound|api/health|_next/static|_next/image|favicon.ico|manifest.webmanifest).*)"],
+  matcher: ["/((?!api/inbound|api/health|privacy$|_next/static|_next/image|favicon.ico|manifest.webmanifest).*)"],
 };

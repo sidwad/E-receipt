@@ -103,8 +103,9 @@ instead of charging.
 6. Once the app is deployed with these variables, open the WhatsApp use case > Configuration in the Meta app. Set the
    callback URL to `https://<your app>/api/inbound/whatsapp` and the verify token to `WHATSAPP_VERIFY_TOKEN`, save, then
    subscribe to the `messages` field.
-7. Send the test number a photo of a receipt. If nothing comes back, check the Railway logs, then try publishing the
-   Meta app: Meta holds back some webhooks while an app is in development mode.
+7. Publish the Meta app, because Meta doesn't deliver real messages before that. Use `https://<your app>/privacy` as the
+   privacy policy URL, `/privacy#delete` for data deletion instructions and `/privacy#terms` for terms of service.
+8. Send the test number a photo of a receipt. If nothing comes back, check the Railway logs.
 
 The test number is meant for testing. To move to a number of your own, which must not be in use on WhatsApp, add it in
 API Setup, then register it and subscribe the app to its WhatsApp account:

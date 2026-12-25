@@ -210,6 +210,12 @@ export const merchantRules = pgTable(
   (t) => [uniqueIndex("merchant_rules_user_key_idx").on(t.userId, t.merchantKey)],
 );
 
+/** Emails already taken in, because the same webhook can be delivered more than once. */
+export const inboundEmails = pgTable("inbound_emails", {
+  emailId: text("email_id").primaryKey(),
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const chatMessages = pgTable("chat_messages", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id")

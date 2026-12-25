@@ -15,6 +15,13 @@
       "when": 1798183532391,
       "tag": "0001_mfa",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798184032997,
+      "tag": "0002_inbound_emails",
+      "breakpoints": true
     }
   ]
 }

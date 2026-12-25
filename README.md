@@ -16,7 +16,7 @@ Design: https://claude.ai/artifact/PiQn5TyXXyfps5n6QkgmNy
 
 - Receipts in three ways, all through one pipeline (`src/lib/pipeline.ts`):
   - **Snap** page: take a photo in the browser (add the site to your phone's home screen).
-  - **Email**: forward to the company's private address (Postmark inbound webhook at `/api/inbound/email`).
+  - **Email**: forward to the company's private address (Resend webhook at `/api/inbound/email`).
   - **Text**: send a photo to the Twilio number, with `#code` to pick the company (`/api/inbound/sms`).
     Texts only take in receipt pictures; they can't ask about or change expenses.
 - Claude reads each receipt (merchant, date, total, tax, category), the app picks the company from the
@@ -45,8 +45,7 @@ Set `DATABASE_URL` to a Supabase Postgres URL to use the real database (run `npm
 2. **Claude**: set `ANTHROPIC_API_KEY`.
 3. **Hosting**: deploy to Railway (see below) or Vercel, and set the variables from `.env.example`, including
    `APP_PASSWORD`, `AUTH_SECRET` and `PUBLIC_BASE_URL`.
-4. **Email**: in Postmark, add an inbound domain (e.g. `receipts.yourdomain.com`, MX record to Postmark) and set its
-   webhook to `https://inbound:<INBOUND_WEBHOOK_SECRET>@<your app>/api/inbound/email`.
+4. **Email**: set up Resend (see [Receipts by email](#receipts-by-email)).
 5. **Text**: buy a US Twilio number with MMS, set its "A message comes in" webhook to `<your app>/api/inbound/sms` (POST),
    and fill the `TWILIO_*` and `OWNER_PHONE` variables. US texting needs A2P 10DLC registration.
 
@@ -67,8 +66,21 @@ Receipt files go to a private Supabase Storage bucket named `receipts` when `SUP
 4. Settings > Networking > Generate Domain, then set `PUBLIC_BASE_URL` to that `https://...up.railway.app` URL.
 5. Set the remaining variables from `.env.example`. For `AUTH_SECRET`, use a long random value
    (`openssl rand -hex 32`).
-6. Point Postmark at `https://inbound:<INBOUND_WEBHOOK_SECRET>@<domain>/api/inbound/email` and Twilio at
-   `https://<domain>/api/inbound/sms` (POST).
+6. Set up [Receipts by email](#receipts-by-email), and point Twilio at `https://<domain>/api/inbound/sms` (POST).
+
+## Receipts by email
+
+[Resend](https://resend.com) receives the email. Its free plan is enough, and you don't need your own domain.
+
+1. On Resend's [Emails](https://resend.com/emails) page, open the Receiving tab, then the three-dot menu >
+   Receiving address. Set `INBOUND_EMAIL_DOMAIN` to the part after the `@`, such as `abc123.resend.app`.
+2. Create an [API key](https://resend.com/api-keys) with **Full access** and set it as `RESEND_API_KEY`.
+   A Sending access key can't read received emails.
+3. Add a [webhook](https://resend.com/webhooks) to `https://<your app>/api/inbound/email` for the event
+   `email.received`, and set `RESEND_WEBHOOK_SECRET` to its signing secret (`whsec_...`).
+4. Set `OWNER_EMAIL` to the address you forward from. Email from any other sender is ignored.
+
+Each company's forwarding address is on the **Companies** page.
 
 ## Configuration
 
@@ -85,7 +97,7 @@ alone is enough to enroll a phone.
 - Ten wrong passwords from one address, or five wrong codes, block further tries for 15 minutes.
 - Lost both the phone and the recovery codes, or changed `AUTH_SECRET`? Run `npm run mfa:reset` where
   `DATABASE_URL` and `OWNER_EMAIL` are set (on Railway, in a `railway ssh` shell on the app service), then sign in again.
-- The email and text webhooks don't use this sign-in. They check Postmark's secret and Twilio's signature, and
+- The email and text webhooks don't use this sign-in. They check Resend's and Twilio's signatures, and
   only accept your own email address and phone number. They can only send receipts in: neither can
   read or change your expenses.
 - Locally, leaving `APP_PASSWORD` unset turns sign-in off.

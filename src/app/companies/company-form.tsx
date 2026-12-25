@@ -14,7 +14,7 @@ export function CompanyForm() {
         <input id="name" name="name" required className="input" placeholder="Acme Consulting LLC" />
       </div>
       <div>
-        <label className="label" htmlFor="shortCode">Short code for texts</label>
+        <label className="label" htmlFor="shortCode">Short code for WhatsApp</label>
         <input id="shortCode" name="shortCode" className="input" placeholder="acme" />
       </div>
       <div>

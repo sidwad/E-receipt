@@ -1,12 +1,12 @@
 # Expense Tracker
 
-Receipts in by photo, forwarded email or text; one annual tax report out per company.
+Receipts in by photo, forwarded email or WhatsApp; one annual tax report out per company.
 Design: https://claude.ai/artifact/PiQn5TyXXyfps5n6QkgmNy
 
 ## What works now
 
 - Companies, each with an entity type, its tax return (Schedule C, 1065, 1120-S, 1120),
-  a private forwarding address and a short code for texts.
+  a private forwarding address and a short code for WhatsApp.
 - Expenses with receipt photo or PDF upload, categories, notes, and a deductible flag.
 - Editing an expense can remember the merchant, so it is filed to the same company and category next time.
 - Overview per company and year: totals, deductible amount, missing receipts, spend by month and by tax line.
@@ -17,8 +17,8 @@ Design: https://claude.ai/artifact/PiQn5TyXXyfps5n6QkgmNy
 - Receipts in three ways, all through one pipeline (`src/lib/pipeline.ts`):
   - **Snap** page: take a photo in the browser (add the site to your phone's home screen).
   - **Email**: forward to the company's private address (Resend webhook at `/api/inbound/email`).
-  - **Text**: send a photo to the Twilio number, with `#code` to pick the company (`/api/inbound/sms`).
-    Texts only take in receipt pictures; they can't ask about or change expenses.
+  - **WhatsApp**: send a photo or PDF to the app's number, with `#code` in the caption to pick the company
+    (`/api/inbound/whatsapp`). It only takes in receipts; it can't answer questions about expenses or change them.
 - Claude reads each receipt (merchant, date, total, tax, category), the app picks the company from the
   address, the `#code`, a learned merchant rule or your default, and catches duplicates within 3 days.
   Anything unclear lands in the **Review** queue.
@@ -46,8 +46,7 @@ Set `DATABASE_URL` to a Supabase Postgres URL to use the real database (run `npm
 3. **Hosting**: deploy to Railway (see below) or Vercel, and set the variables from `.env.example`, including
    `APP_PASSWORD`, `AUTH_SECRET` and `PUBLIC_BASE_URL`.
 4. **Email**: set up Resend (see [Receipts by email](#receipts-by-email)).
-5. **Text**: buy a US Twilio number with MMS, set its "A message comes in" webhook to `<your app>/api/inbound/sms` (POST),
-   and fill the `TWILIO_*` and `OWNER_PHONE` variables. US texting needs A2P 10DLC registration.
+5. **WhatsApp**: set up a Meta app (see [Receipts by WhatsApp](#receipts-by-whatsapp)).
 
 Receipt files go to a private Supabase Storage bucket named `receipts` when `SUPABASE_URL` and
 `SUPABASE_SERVICE_ROLE_KEY` are set, and to `$DATA_DIR/files` (default `.data/files`) otherwise.
@@ -66,7 +65,7 @@ Receipt files go to a private Supabase Storage bucket named `receipts` when `SUP
 4. Settings > Networking > Generate Domain, then set `PUBLIC_BASE_URL` to that `https://...up.railway.app` URL.
 5. Set the remaining variables from `.env.example`. For `AUTH_SECRET`, use a long random value
    (`openssl rand -hex 32`).
-6. Set up [Receipts by email](#receipts-by-email), and point Twilio at `https://<domain>/api/inbound/sms` (POST).
+6. Set up [Receipts by email](#receipts-by-email) and [Receipts by WhatsApp](#receipts-by-whatsapp).
 
 ## Receipts by email
 
@@ -81,6 +80,43 @@ Receipt files go to a private Supabase Storage bucket named `receipts` when `SUP
 4. Set `OWNER_EMAIL` to the address you forward from. Email from any other sender is ignored.
 
 Each company's forwarding address is on the **Companies** page.
+
+## Receipts by WhatsApp
+
+The app talks to Meta's WhatsApp Cloud API directly. Messages you send to it are free, and so are its first
+1,000 replies a month ([pricing](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing)).
+It sends one reply per receipt. Without a payment method on the account, Meta stops replies past that
+instead of charging.
+
+1. At [Meta for Developers](https://developers.facebook.com/apps), create an app with the use case
+   **Connect with customers through WhatsApp**.
+2. In API Setup, select the free test number under From and add your own number under To. Set
+   `WHATSAPP_PHONE_NUMBER_ID` to the test number's Phone number ID.
+3. Set `WHATSAPP_APP_SECRET` to App settings > Basic > App secret.
+4. In [Business settings > System users](https://business.facebook.com/settings/system-users), add an Admin system
+   user and assign it the app and the WhatsApp account with full control. Generate a token that never expires, with
+   `whatsapp_business_messaging`, `whatsapp_business_management` and `business_management`, and set it as
+   `WHATSAPP_ACCESS_TOKEN`.
+5. Set `WHATSAPP_VERIFY_TOKEN` to a long random string, and `OWNER_PHONE` to your own WhatsApp number.
+   Messages from any other number are ignored.
+6. Once the app is deployed with these variables, open the WhatsApp use case > Configuration in the Meta app. Set the
+   callback URL to `https://<your app>/api/inbound/whatsapp` and the verify token to `WHATSAPP_VERIFY_TOKEN`, save, then
+   subscribe to the `messages` field.
+7. Send the test number a photo of a receipt. If nothing comes back, check the Railway logs, then try publishing the
+   Meta app: Meta holds back some webhooks while an app is in development mode.
+
+The test number is meant for testing. To move to a number of your own, which must not be in use on WhatsApp, add it in
+API Setup, then register it and subscribe the app to its WhatsApp account:
+
+```bash
+curl -X POST "https://graph.facebook.com/v27.0/$WHATSAPP_PHONE_NUMBER_ID/register" \
+  -H "Authorization: Bearer $WHATSAPP_ACCESS_TOKEN" -H "Content-Type: application/json" \
+  -d '{"messaging_product":"whatsapp","pin":"<a 6-digit PIN you choose>"}'
+curl -X POST "https://graph.facebook.com/v27.0/<WhatsApp Business Account ID>/subscribed_apps" \
+  -H "Authorization: Bearer $WHATSAPP_ACCESS_TOKEN"
+```
+
+Use the new number's ID for `WHATSAPP_PHONE_NUMBER_ID`, and give the system user access to its WhatsApp account.
 
 ## Configuration
 
@@ -97,7 +133,7 @@ alone is enough to enroll a phone.
 - Ten wrong passwords from one address, or five wrong codes, block further tries for 15 minutes.
 - Lost both the phone and the recovery codes, or changed `AUTH_SECRET`? Run `npm run mfa:reset` where
   `DATABASE_URL` and `OWNER_EMAIL` are set (on Railway, in a `railway ssh` shell on the app service), then sign in again.
-- The email and text webhooks don't use this sign-in. They check Resend's and Twilio's signatures, and
+- The email and WhatsApp webhooks don't use this sign-in. They check Resend's and Meta's signatures, and
   only accept your own email address and phone number. They can only send receipts in: neither can
   read or change your expenses.
 - Locally, leaving `APP_PASSWORD` unset turns sign-in off.

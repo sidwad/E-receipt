@@ -1,8 +1,9 @@
+import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { htmlToText, inboundAliases } from "../inbound/email";
 import { isValidResendRequest } from "../inbound/resend";
 import { normalizePhone } from "../inbound/senders";
-import { isValidTwilioRequest, mediaFromParams, twilioSignature, twiml } from "../inbound/twilio";
+import { isValidWhatsAppRequest, receiptMedia } from "../inbound/whatsapp";
 
 describe("resend", () => {
   // Example from https://docs.svix.com/receiving/verifying-payloads/how-manual
@@ -38,23 +39,24 @@ describe("resend", () => {
   });
 });
 
-describe("twilio", () => {
-  const params = { From: "+15551234567", Body: "#acme", NumMedia: "1", MediaUrl0: "https://api.twilio.com/2010/Media/ME1", MediaContentType0: "image/jpeg" };
+describe("whatsapp", () => {
   it("validates signatures", () => {
-    const sig = twilioSignature("secret", "https://app.example.com/api/inbound/sms", params);
-    expect(isValidTwilioRequest("secret", "https://app.example.com/api/inbound/sms", params, sig)).toBe(true);
-    expect(isValidTwilioRequest("secret", "https://app.example.com/api/inbound/sms", { ...params, Body: "x" }, sig)).toBe(false);
-    expect(isValidTwilioRequest("secret", "https://app.example.com/api/inbound/sms", params, null)).toBe(false);
+    const sign = (secret: string, body: string) => `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
+    expect(isValidWhatsAppRequest("secret", "{}", sign("secret", "{}"))).toBe(true);
+    expect(isValidWhatsAppRequest("secret", "{ }", sign("secret", "{}"))).toBe(false);
+    expect(isValidWhatsAppRequest("secret", "{}", sign("other", "{}"))).toBe(false);
+    expect(isValidWhatsAppRequest("secret", "{}", "sha256=")).toBe(false);
+    expect(isValidWhatsAppRequest("secret", "{}", null)).toBe(false);
   });
-  it("only fetches media from Twilio", () => {
-    expect(mediaFromParams(params)).toHaveLength(1);
-    expect(mediaFromParams({ ...params, MediaUrl0: "https://evil.example.com/x" })).toHaveLength(0);
+  it("only takes images and PDFs as receipts", () => {
+    const doc = (mime_type: string) => receiptMedia({ id: "1", type: "document", document: { id: "m", mime_type } });
+    expect(doc("application/pdf")?.id).toBe("m");
+    expect(doc("application/zip")).toBeNull();
+    expect(receiptMedia({ id: "1", type: "text" })).toBeNull();
   });
-  it("escapes replies", () => {
-    expect(twiml("a < b & c")).toContain("<Message>a &lt; b &amp; c</Message>");
-  });
-  it("normalizes US phone numbers", () => {
-    expect(normalizePhone("(555) 123-4567")).toBe("+15551234567");
-    expect(normalizePhone("+1 555 123 4567")).toBe("+15551234567");
-  });
+});
+
+it("normalizes US phone numbers", () => {
+  expect(normalizePhone("(555) 123-4567")).toBe("+15551234567");
+  expect(normalizePhone("+1 555 123 4567")).toBe("+15551234567");
 });

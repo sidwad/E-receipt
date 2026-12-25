@@ -9,7 +9,6 @@ export const dynamic = "force-dynamic";
 export default async function CompaniesPage() {
   const user = await currentUser();
   const companies = await listCompanies(await getDb(), user.id);
-  const sms = process.env.TWILIO_PHONE_NUMBER;
 
   return (
     <div className="space-y-6">
@@ -28,11 +27,8 @@ export default async function CompaniesPage() {
             <dl className="mt-2 grid gap-1 text-sm sm:grid-cols-[10rem_1fr]">
               <dt className="text-slate-500">Forward receipts to</dt>
               <dd className="break-all font-mono text-xs">{inboundAddress(c)}</dd>
-              <dt className="text-slate-500">Text tag</dt>
-              <dd className="font-mono text-xs">
-                #{c.shortCode}
-                {sms && <span className="ml-2 font-sans text-slate-500">at {sms}</span>}
-              </dd>
+              <dt className="text-slate-500">WhatsApp caption</dt>
+              <dd className="font-mono text-xs">#{c.shortCode}</dd>
             </dl>
           </div>
         ))}

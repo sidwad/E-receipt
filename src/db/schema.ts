@@ -32,7 +32,7 @@ export const entityTypeEnum = pgEnum("entity_type", [
 export const receiptSourceEnum = pgEnum("receipt_source", [
   "photo",
   "email",
-  "sms",
+  "whatsapp",
   "chat",
   "manual",
 ]);
@@ -101,7 +101,7 @@ export const companies = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    /** Short code used in SMS tags, e.g. "acme" for "#acme". */
+    /** Short code used in WhatsApp captions, e.g. "acme" for "#acme". */
     shortCode: text("short_code").notNull(),
     /** Local part of this company's private forwarding address. */
     inboundAlias: text("inbound_alias").notNull().unique(),
@@ -213,6 +213,12 @@ export const merchantRules = pgTable(
 /** Emails already taken in, because the same webhook can be delivered more than once. */
 export const inboundEmails = pgTable("inbound_emails", {
   emailId: text("email_id").primaryKey(),
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** WhatsApp messages already taken in, because the same webhook can be delivered more than once. */
+export const inboundWhatsapp = pgTable("inbound_whatsapp", {
+  messageId: text("message_id").primaryKey(),
   receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

@@ -9,7 +9,7 @@ import { ReviewForm } from "./review-form";
 
 export const dynamic = "force-dynamic";
 
-const SOURCE_LABEL = { photo: "Photo", email: "Email", sms: "Text", chat: "Chat", manual: "Upload" } as const;
+const SOURCE_LABEL = { photo: "Photo", email: "Email", whatsapp: "WhatsApp", chat: "Chat", manual: "Upload" } as const;
 
 export default async function ReviewPage() {
   const user = await currentUser();

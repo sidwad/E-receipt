@@ -28,7 +28,7 @@ export interface IngestResult {
   receipt: Receipt;
   expense: Expense | null;
   status: Receipt["status"];
-  /** One line for an SMS/email reply or a toast. */
+  /** One line for a WhatsApp reply or a toast. */
   message: string;
 }
 

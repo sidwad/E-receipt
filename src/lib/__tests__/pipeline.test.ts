@@ -64,7 +64,7 @@ describe("ingestReceipt", () => {
   it("files a clear receipt under the tagged company", async () => {
     await createCompany(db, userId, { name: "Acme", shortCode: "acme", entityType: "sole_prop" });
     const birch = await createCompany(db, userId, { name: "Birchwood", shortCode: "birch", entityType: "s_corp" });
-    const r = await ingestReceipt(deps, { userId, source: "sms", file: png, companyCode: "birch" });
+    const r = await ingestReceipt(deps, { userId, source: "whatsapp", file: png, companyCode: "birch" });
     expect(r.status).toBe("ready");
     expect(r.expense?.companyId).toBe(birch.id);
     expect(r.expense?.amountCents).toBe(5210);

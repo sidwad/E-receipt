@@ -52,7 +52,45 @@ export const users = pgTable("users", {
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   defaultCompanyId: uuid("default_company_id"),
+  /** Authenticator app secret, encrypted with AUTH_SECRET. null = MFA not set up yet. */
+  totpSecret: text("totp_secret"),
+  /** 30-second step of the last accepted code, so a code can't be used twice. */
+  totpLastStep: integer("totp_last_step"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * How far a sign-in has got. Only "full" can see any data.
+ * "verify": password accepted, second step pending. "setup": enrolling an authenticator app.
+ */
+export const sessionStageEnum = pgEnum("session_stage", ["verify", "setup", "full"]);
+
+export const sessions = pgTable("sessions", {
+  /** Keyed hash of the cookie's token; the token itself is never stored. */
+  tokenHash: text("token_hash").primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  stage: sessionStageEnum("stage").notNull(),
+  /** Encrypted secret being enrolled, until its first code is confirmed. */
+  pendingTotpSecret: text("pending_totp_secret"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Unused one-time recovery codes; a code's row is deleted when it is used. */
+export const recoveryCodes = pgTable("recovery_codes", {
+  codeHash: text("code_hash").primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+});
+
+/** Sign-in attempts per key in the current time window. */
+export const authAttempts = pgTable("auth_attempts", {
+  key: text("key").primaryKey(),
+  attempts: integer("attempts").notNull(),
+  resetAt: timestamp("reset_at", { withTimezone: true }).notNull(),
 });
 
 export const companies = pgTable(
@@ -185,6 +223,7 @@ export const chatMessages = pgTable("chat_messages", {
 });
 
 export type User = typeof users.$inferSelect;
+export type Session = typeof sessions.$inferSelect;
 export type Company = typeof companies.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type Expense = typeof expenses.$inferSelect;

@@ -38,7 +38,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
               <span className="text-xs text-slate-500">{TAX_FORM_LABELS[r.company.taxForm]}</span>
             </div>
             <p className="text-sm text-slate-600">
-              {r.expenseCount} expenses, {formatCents(r.totalCents)} spent, {formatCents(r.deductibleCents)} deductible.
+              {r.expenseCount} expenses, {formatCents(r.totalCents)} spent.
               {unresolved > 0 && <span className="text-amber-700"> {unresolved} items need attention (missing receipts or no category).</span>}
             </p>
             <div className="flex flex-wrap gap-2">

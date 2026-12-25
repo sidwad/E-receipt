@@ -30,9 +30,8 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   return (
     <div className="space-y-6">
       <CompanyYearPicker companies={companies} companyId={company.id} year={year} />
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Spent" value={formatCents(r.totalCents)} />
-        <Stat label="Deductible" value={formatCents(r.deductibleCents)} />
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <Stat label="Spent" value={formatCents(r.totalCents)} className="col-span-2 sm:col-span-1" />
         <Stat label="Expenses" value={String(r.expenseCount)} />
         <Stat label="Missing receipts" value={String(r.missingReceipts.length)} warn={r.missingReceipts.length > 0} />
       </div>
@@ -52,16 +51,16 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       </section>
 
       <section className="card">
-        <h2 className="mb-3 text-sm font-semibold">By tax line</h2>
-        {r.byTaxLine.length === 0 ? (
+        <h2 className="mb-3 text-sm font-semibold">By category</h2>
+        {r.byCategoryMonth.length === 0 ? (
           <p className="text-sm text-slate-500">No expenses yet for {year}.</p>
         ) : (
           <table className="w-full text-sm">
             <tbody>
-              {r.byTaxLine.map((t) => (
-                <tr key={t.line} className="border-t border-slate-100">
-                  <td className="py-1.5">{t.line}</td>
-                  <td className="py-1.5 text-right tabular-nums">{formatCents(t.deductibleCents)}</td>
+              {r.byCategoryMonth.map((c) => (
+                <tr key={c.category} className="border-t border-slate-100">
+                  <td className="py-1.5">{c.category}</td>
+                  <td className="py-1.5 text-right tabular-nums">{formatCents(c.totalCents)}</td>
                 </tr>
               ))}
             </tbody>
@@ -77,9 +76,9 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   );
 }
 
-function Stat({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
+function Stat({ label, value, warn, className = "" }: { label: string; value: string; warn?: boolean; className?: string }) {
   return (
-    <div className="card">
+    <div className={`card ${className}`}>
       <div className="text-xs text-slate-500">{label}</div>
       <div className={`mt-1 text-xl font-semibold tabular-nums ${warn ? "text-amber-700" : ""}`}>{value}</div>
     </div>

@@ -98,7 +98,6 @@ export async function updateExpenseAction(id: string, _: ActionState, form: Form
         amountCents,
         categoryId: str(form, "categoryId") || null,
         note: str(form, "note") || null,
-        isDeductible: form.get("isDeductible") === "on",
         ...(receiptId ? { receiptId } : {}),
       },
       { remember: form.get("remember") === "on" },

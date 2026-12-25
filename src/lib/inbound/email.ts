@@ -1,23 +1,6 @@
-/**
- * Postmark inbound webhook payload (the fields we use).
- * https://postmarkapp.com/developer/webhooks/inbound-webhook
- */
-export interface PostmarkInbound {
-  FromFull?: { Email?: string };
-  From?: string;
-  ToFull?: { Email?: string }[];
-  OriginalRecipient?: string;
-  Subject?: string;
-  TextBody?: string;
-  HtmlBody?: string;
-  Attachments?: { Name?: string; Content?: string; ContentType?: string; ContentLength?: number }[];
-}
+import { downloadAttachment, fetchEmailBody, listAttachments, type ResendReceived } from "./resend";
 
-export interface ParsedEmail {
-  from: string;
-  /** Local parts of recipient addresses on our inbound domain. */
-  aliases: string[];
-  subject: string;
+export interface EmailContent {
   bodyText: string;
   attachments: { fileName: string; mimeType: string; data: Buffer }[];
 }
@@ -44,27 +27,28 @@ export function htmlToText(html: string): string {
     .trim();
 }
 
-export function parsePostmark(p: PostmarkInbound, inboundDomain: string): ParsedEmail {
-  const domain = inboundDomain.toLowerCase();
-  const recipients = [...(p.ToFull ?? []).map((t) => t.Email ?? ""), p.OriginalRecipient ?? ""];
-  const aliases = [
-    ...new Set(
-      recipients
-        .map((r) => r.trim().toLowerCase())
-        .filter((r) => r.endsWith(`@${domain}`))
-        .map((r) => r.slice(0, -(domain.length + 1))),
-    ),
-  ];
-  const attachments = (p.Attachments ?? [])
-    .filter((a) => a.Content && a.ContentType && RECEIPT_TYPES.test(a.ContentType))
-    .map((a) => ({ fileName: a.Name || "receipt", mimeType: a.ContentType!.toLowerCase(), data: Buffer.from(a.Content!, "base64") }))
-    .filter((a) => a.data.length > 0 && a.data.length <= MAX_ATTACHMENT);
-  const bodyText = p.TextBody?.trim() || (p.HtmlBody ? htmlToText(p.HtmlBody) : "");
-  return {
-    from: (p.FromFull?.Email || p.From || "").trim().toLowerCase(),
-    aliases,
-    subject: p.Subject ?? "",
-    bodyText,
-    attachments,
-  };
+/** "Name <a@b.com>" or "a@b.com", as a bare lowercase address. */
+export function bareAddress(s: string): string {
+  return (s.match(/<([^>]+)>/)?.[1] ?? s).trim().toLowerCase();
+}
+
+/** Local parts of the recipient addresses on our inbound domain. */
+export function inboundAliases(e: ResendReceived, inboundDomain: string): string[] {
+  const suffix = `@${inboundDomain.trim().toLowerCase()}`;
+  const recipients = [e.to, e.cc, e.bcc, e.received_for].flatMap((r) => r ?? []).map(bareAddress);
+  return [...new Set(recipients.filter((r) => r.endsWith(suffix)).map((r) => r.slice(0, -suffix.length)))];
+}
+
+/** Download the receipt files, or the text when there are none. Throws if Resend can't be reached. */
+export async function fetchEmailContent(emailId: string): Promise<EmailContent> {
+  const attachments: EmailContent["attachments"] = [];
+  for (const a of await listAttachments(emailId)) {
+    if (!a.content_type || !RECEIPT_TYPES.test(a.content_type) || (a.size ?? 0) > MAX_ATTACHMENT) continue;
+    const data = await downloadAttachment(a);
+    if (!data.length || data.length > MAX_ATTACHMENT) continue;
+    attachments.push({ fileName: a.filename || "receipt", mimeType: a.content_type.toLowerCase(), data });
+  }
+  if (attachments.length) return { attachments, bodyText: "" };
+  const { text, html } = await fetchEmailBody(emailId);
+  return { attachments, bodyText: text?.trim() || (html ? htmlToText(html) : "") };
 }

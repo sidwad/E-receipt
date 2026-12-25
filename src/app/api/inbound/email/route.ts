@@ -1,9 +1,11 @@
-import { timingSafeEqual } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { after } from "next/server";
 import { getDb } from "@/db/client";
+import { inboundEmails, type Company } from "@/db/schema";
 import { findCompanyByAlias } from "@/lib/companies";
 import { getExtractor } from "@/lib/extract";
-import { parsePostmark, type PostmarkInbound } from "@/lib/inbound/email";
+import { bareAddress, fetchEmailContent, inboundAliases } from "@/lib/inbound/email";
+import { isValidResendRequest, type ResendEvent } from "@/lib/inbound/resend";
 import { isAllowedEmail } from "@/lib/inbound/senders";
 import { ingestReceipt } from "@/lib/pipeline";
 import { getStorage } from "@/lib/storage";
@@ -11,52 +13,60 @@ import { getStorage } from "@/lib/storage";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-/** Postmark calls https://inbound:<INBOUND_WEBHOOK_SECRET>@<host>/api/inbound/email */
-function authorized(req: Request): boolean {
-  const secret = process.env.INBOUND_WEBHOOK_SECRET;
-  if (!secret) return false;
-  const header = req.headers.get("authorization") ?? "";
-  if (!header.startsWith("Basic ")) return false;
-  const decoded = Buffer.from(header.slice(6), "base64").toString("utf8");
-  const given = Buffer.from(decoded.slice(decoded.indexOf(":") + 1));
-  const expected = Buffer.from(secret);
-  return given.length === expected.length && timingSafeEqual(given, expected);
-}
-
+/** Resend calls this for each `email.received` event, and retries when the answer isn't 2xx. */
 export async function POST(req: Request) {
-  if (!authorized(req)) return new Response("Unauthorized", { status: 401 });
-  const payload = (await req.json()) as PostmarkInbound;
-  const email = parsePostmark(payload, process.env.INBOUND_EMAIL_DOMAIN || "receipts.example.com");
+  const secret = process.env.RESEND_WEBHOOK_SECRET;
+  const domain = process.env.INBOUND_EMAIL_DOMAIN;
+  if (!secret || !domain || !process.env.RESEND_API_KEY) {
+    return new Response("Email is not configured", { status: 503 });
+  }
+  const body = await req.text();
+  if (!isValidResendRequest(secret, req.headers, body)) return new Response("Invalid signature", { status: 401 });
+  const event = JSON.parse(body) as ResendEvent;
+  if (event.type !== "email.received") return Response.json({ ok: true });
+
+  const email = event.data;
   const db = await getDb();
-  const deps = { db, storage: getStorage(), extractor: getExtractor() };
+  const companies: Company[] = [];
+  for (const alias of inboundAliases(email, domain)) {
+    const company = await findCompanyByAlias(db, alias);
+    if (company && (await isAllowedEmail(db, company.userId, bareAddress(email.from ?? "")))) companies.push(company);
+  }
+  // Unknown alias or a sender who isn't the owner: accept and drop, so Resend doesn't retry.
+  if (!companies.length) return Response.json({ ok: true });
+
+  // Download before answering, so that a failure here makes Resend try again.
+  let content;
+  try {
+    content = await fetchEmailContent(email.email_id);
+  } catch (e) {
+    console.error("email download failed", email.email_id, e);
+    return new Response("Could not download the email", { status: 502 });
+  }
+  const claimed = await db.insert(inboundEmails).values({ emailId: email.email_id }).onConflictDoNothing().returning();
+  if (!claimed.length) return Response.json({ ok: true });
 
   // Reading receipts can take longer than the webhook waits, so answer now and process after.
   after(async () => {
-    for (const alias of email.aliases) {
-      try {
-        await processAlias(alias);
-      } catch (e) {
-        console.error("email receipt failed", e);
+    try {
+      const deps = { db, storage: getStorage(), extractor: getExtractor() };
+      // HTML-only receipts (Amazon, Uber...): keep the text as the evidence.
+      const text = `Subject: ${email.subject ?? ""}\n\n${content.bodyText}`;
+      const files = content.attachments.length
+        ? content.attachments
+        : content.bodyText
+          ? [{ data: Buffer.from(text, "utf8"), mimeType: "text/plain", fileName: "email-receipt.txt" }]
+          : [];
+      for (const company of companies) {
+        for (const file of files) {
+          await ingestReceipt(deps, { userId: company.userId, source: "email", companyId: company.id, file });
+        }
       }
+    } catch (e) {
+      console.error("email receipt failed", email.email_id, e);
+      // Let a replay from Resend's dashboard take it in again.
+      await db.delete(inboundEmails).where(eq(inboundEmails.emailId, email.email_id));
     }
   });
-  return Response.json({ accepted: email.aliases.length });
-
-  async function processAlias(alias: string) {
-    const company = await findCompanyByAlias(db, alias);
-    // Unknown alias or a sender who isn't the owner: accept and drop, so the
-    // sender learns nothing and Postmark doesn't retry.
-    if (!company || !(await isAllowedEmail(db, company.userId, email.from))) return;
-    const base = { userId: company.userId, source: "email" as const, companyId: company.id };
-    if (email.attachments.length) {
-      for (const a of email.attachments) {
-        await ingestReceipt(deps, { ...base, file: a });
-      }
-    } else if (email.bodyText) {
-      // HTML-only receipts (Amazon, Uber...): keep the text as the evidence.
-      const text = `Subject: ${email.subject}\n\n${email.bodyText}`;
-      const file = { data: Buffer.from(text, "utf8"), mimeType: "text/plain", fileName: "email-receipt.txt" };
-      await ingestReceipt(deps, { ...base, file });
-    }
-  }
+  return Response.json({ ok: true });
 }
